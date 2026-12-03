@@ -36,11 +36,6 @@ public class ServicoScoreConfianca {
     private static final double PESO_COMPORTAMENTO_RECENTE = 0.2;
     private static final double PESO_FATORES_EXTERNOS = 0.1;
 
-    // Thresholds para decisões
-    private static final double THRESHOLD_CONFIAVEL = 0.7;
-    private static final double THRESHOLD_MFA = 0.5;
-    private static final double THRESHOLD_BLOQUEIO = 0.2;
-
     /**
      * Obtém ou cria o score de confiança para um usuário
      */
@@ -169,37 +164,6 @@ public class ServicoScoreConfianca {
     }
 
     /**
-     * Determina a decisão de autenticação baseada no score
-     */
-    public DecisaoAutenticacao determinarDecisao(ScoreConfianca score, PerfilComportamentalIA perfilIA) {
-        if (score.deveBloquear() || 
-            perfilIA.getClassificacaoAcesso() == PerfilComportamentalIA.ClassificacaoAcesso.ALTAMENTE_SUSPEITO) {
-            return DecisaoAutenticacao.BLOQUEAR;
-        }
-
-        if (score.requerMfa() || 
-            perfilIA.getClassificacaoAcesso() == PerfilComportamentalIA.ClassificacaoAcesso.ANOMALO) {
-            return DecisaoAutenticacao.EXIGIR_MFA;
-        }
-
-        if (score.isConfiavel() && 
-            perfilIA.getClassificacaoAcesso() == PerfilComportamentalIA.ClassificacaoAcesso.ESPERADO) {
-            return DecisaoAutenticacao.PERMITIR;
-        }
-
-        // Decisão baseada em score combinado
-        double scoreCombinado = (score.getScoreAtual() + (1.0 - perfilIA.getScoreAnomalia())) / 2.0;
-
-        if (scoreCombinado >= THRESHOLD_CONFIAVEL) {
-            return DecisaoAutenticacao.PERMITIR;
-        } else if (scoreCombinado >= THRESHOLD_MFA) {
-            return DecisaoAutenticacao.EXIGIR_MFA;
-        } else {
-            return DecisaoAutenticacao.BLOQUEAR;
-        }
-    }
-
-    /**
      * Ajusta o score manualmente (para casos especiais)
      */
     @Transactional
@@ -307,12 +271,6 @@ public class ServicoScoreConfianca {
         SUCESSO_SUSPEITO,
         BLOQUEADO,
         MFA_EXIGIDO
-    }
-
-    public enum DecisaoAutenticacao {
-        PERMITIR,
-        EXIGIR_MFA,
-        BLOQUEAR
     }
 
     // Método auxiliar para limpar observações expiradas

@@ -105,6 +105,14 @@ risk:
     medium: ${RISK_THRESHOLD_MEDIUM:0.6}
     high: ${RISK_THRESHOLD_HIGH:0.8}
 
+# Decisão do login sobre o risco do ensemble (Eq. 1 do artigo):
+# risco < limiar-mfa → PERMITIR; até limiar-bloqueio → EXIGIR_MFA; a partir dele → BLOQUEAR.
+# Parâmetros de projeto, não calibrados.
+auth:
+  risco:
+    limiar-mfa: ${AUTH_RISCO_LIMIAR_MFA:0.3}
+    limiar-bloqueio: ${AUTH_RISCO_LIMIAR_BLOQUEIO:0.7}
+
 # Configurações de Blockchain - CONFIGURADO COM DADOS REAIS
 blockchain:
   enabled: true  # ✅ HABILITADO para usar dados reais

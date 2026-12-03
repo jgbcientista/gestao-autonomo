@@ -87,7 +87,14 @@ public class AutenticacaoController {
                     requisicao.getEmail(), e.getMessage());
 
             // Retorna diferentes códigos baseado no tipo de erro
-            if (e.getMessage() != null && e.getMessage().contains("CONTA_PENDENTE")) {
+            String marcadorRisco = AuthenticationService.MARCADOR_BLOQUEIO_RISCO;
+            if (e.getMessage() != null && e.getMessage().contains(marcadorRisco)) {
+                String mensagem = e.getMessage().substring(e.getMessage().indexOf(marcadorRisco) + marcadorRisco.length());
+                return ResponseEntity.status(403)
+                    .body(AuthenticationResponse.builder()
+                        .mfaMessage(mensagem)
+                        .build());
+            } else if (e.getMessage() != null && e.getMessage().contains("CONTA_PENDENTE")) {
                 String mensagem = e.getMessage().replace("CONTA_PENDENTE:", "");
                 return ResponseEntity.status(403)
                     .body(AuthenticationResponse.builder()

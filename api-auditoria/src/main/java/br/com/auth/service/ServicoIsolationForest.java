@@ -5,6 +5,7 @@ import br.com.auth.dominio.interfaces.IServicoAnaliseComportamentalIA.DadosFeatu
 import br.com.auth.infraestrutura.repositorios.RepositorioPerfilComportamentalIA;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
@@ -20,25 +21,67 @@ public class ServicoIsolationForest {
     private List<IsolationTree> floresta;
     private static final int NUMERO_ARVORES = 100;
     private static final int TAMANHO_AMOSTRA = 256;
+    private static final double CONSTANTE_EULER = 0.5772156649;
     private boolean modeloTreinado = false;
+
+    /** Tamanho efetivo da subamostra de cada árvore (ψ em Liu et al., 2008), usado na normalização. */
+    private int tamanhoSubamostra;
+
+    /** Semente do sorteio: com a mesma semente e os mesmos dados, o modelo e os escores se repetem. */
+    @Value("${ia.isolation-forest.semente:42}")
+    private long semente = 42L;
 
     public Double calcularScore(DadosFeatures features) {
         if (!modeloTreinado) {
             log.warn("Modelo Isolation Forest não foi treinado. Usando score simulado.");
             return simularScore(features);
         }
+        return calcularScoreVetor(converterFeaturesParaArray(features));
+    }
 
-        double[] featureArray = converterFeaturesParaArray(features);
-        double somaScores = 0.0;
-
+    /**
+     * Escore de anomalia de Liu et al. (2008): s(x, ψ) = 2^(−E[h(x)] / c(ψ)), em que E[h(x)] é a média
+     * do comprimento do caminho nas árvores (com o ajuste c(n) nas folhas) e c(ψ) é o comprimento médio
+     * de uma busca sem sucesso numa árvore binária com ψ pontos. s próximo de 1 indica anomalia;
+     * bem abaixo de 0,5, ponto normal.
+     */
+    double calcularScoreVetor(double[] amostra) {
+        double somaCaminhos = 0.0;
         for (IsolationTree arvore : floresta) {
-            somaScores += arvore.calcularScore(featureArray);
+            somaCaminhos += arvore.comprimentoCaminho(amostra);
         }
+        double caminhoMedio = somaCaminhos / floresta.size();
+        double normalizador = comprimentoMedioBuscaSemSucesso(tamanhoSubamostra);
+        if (normalizador <= 0.0) {
+            return 0.5;
+        }
+        return Math.pow(2, -caminhoMedio / normalizador);
+    }
 
-        double scoreMedia = somaScores / floresta.size();
-        
-        // Normalizar score para [0,1]
-        return Math.max(0.0, Math.min(1.0, scoreMedia));
+    /** c(n) = 2·H(n−1) − 2(n−1)/n, com H(i) ≈ ln(i) + γ; c(1) = 0 e c(2) = 1. */
+    static double comprimentoMedioBuscaSemSucesso(int n) {
+        if (n <= 1) {
+            return 0.0;
+        }
+        if (n == 2) {
+            return 1.0;
+        }
+        return 2.0 * (Math.log(n - 1.0) + CONSTANTE_EULER) - 2.0 * (n - 1.0) / n;
+    }
+
+    /** Treina a floresta sobre os vetores dados, com a semente configurada. */
+    void treinarComDados(List<double[]> dadosTreinamento) {
+        Random random = new Random(semente);
+        tamanhoSubamostra = Math.min(TAMANHO_AMOSTRA, dadosTreinamento.size());
+        List<IsolationTree> novaFloresta = new ArrayList<>();
+        for (int i = 0; i < NUMERO_ARVORES; i++) {
+            List<double[]> amostra = selecionarAmostraAleatoria(dadosTreinamento, tamanhoSubamostra, random);
+            IsolationTree arvore = new IsolationTree(random);
+            arvore.treinar(amostra);
+            novaFloresta.add(arvore);
+        }
+        floresta = novaFloresta;
+        modeloTreinado = true;
     }
 
     public void treinarModelo() {
@@ -56,7 +99,7 @@ public class ServicoIsolationForest {
             } else {
                 dadosTreinamento = new ArrayList<>(dadosReais);
                 int amostrasSimuladasNecessarias = 200 - totalReais;
-                List<double[]> dadosSimulados = gerarDadosTreinamentoSimulados();
+                List<double[]> dadosSimulados = gerarDadosTreinamentoSimulados(new Random(semente));
                 // Pegar apenas a quantidade necessária de dados simulados
                 totalSimulados = Math.min(amostrasSimuladasNecessarias, dadosSimulados.size());
                 dadosTreinamento.addAll(dadosSimulados.subList(0, totalSimulados));
@@ -64,22 +107,9 @@ public class ServicoIsolationForest {
                         totalReais, totalSimulados, dadosTreinamento.size());
             }
 
-            floresta = new ArrayList<>();
-
-            for (int i = 0; i < NUMERO_ARVORES; i++) {
-                // Amostragem aleatória dos dados
-                List<double[]> amostra = selecionarAmostraAleatoria(dadosTreinamento, TAMANHO_AMOSTRA);
-
-                // Criar e treinar árvore de isolamento
-                IsolationTree arvore = new IsolationTree();
-                arvore.treinar(amostra);
-
-                floresta.add(arvore);
-            }
-
-            modeloTreinado = true;
-            log.info("Modelo Isolation Forest treinado com sucesso. {} árvores criadas. Dados reais: {}, Dados simulados: {}.",
-                    NUMERO_ARVORES, totalReais, totalSimulados);
+            treinarComDados(dadosTreinamento);
+            log.info("Modelo Isolation Forest treinado com sucesso. {} árvores, subamostra de {}, semente {}. Dados reais: {}, Dados simulados: {}.",
+                    NUMERO_ARVORES, tamanhoSubamostra, semente, totalReais, totalSimulados);
 
         } catch (Exception e) {
             log.error("Erro no treinamento do modelo Isolation Forest", e);
@@ -235,10 +265,9 @@ public class ServicoIsolationForest {
         };
     }
 
-    private List<double[]> gerarDadosTreinamentoSimulados() {
+    private List<double[]> gerarDadosTreinamentoSimulados(Random random) {
         List<double[]> dados = new ArrayList<>();
-        Random random = new Random();
-        
+
         // Gerar 1000 amostras simuladas
         for (int i = 0; i < 1000; i++) {
             double[] amostra = new double[14];
@@ -283,36 +312,32 @@ public class ServicoIsolationForest {
         return dados;
     }
 
-    private List<double[]> selecionarAmostraAleatoria(List<double[]> dados, int tamanho) {
-        List<double[]> amostra = new ArrayList<>();
-        Random random = new Random();
-        
-        for (int i = 0; i < Math.min(tamanho, dados.size()); i++) {
-            int indice = random.nextInt(dados.size());
-            amostra.add(dados.get(indice));
-        }
-        
-        return amostra;
+    /** Subamostra sem reposição (Liu et al., 2008). */
+    private List<double[]> selecionarAmostraAleatoria(List<double[]> dados, int tamanho, Random random) {
+        List<double[]> embaralhados = new ArrayList<>(dados);
+        Collections.shuffle(embaralhados, random);
+        return new ArrayList<>(embaralhados.subList(0, Math.min(tamanho, embaralhados.size())));
     }
 
     // Classe interna para representar uma árvore de isolamento
     private static class IsolationTree {
+        private final Random random;
         private No raiz;
         private int alturaMaxima;
+
+        IsolationTree(Random random) {
+            this.random = random;
+        }
 
         public void treinar(List<double[]> dados) {
             alturaMaxima = (int) Math.ceil(Math.log(dados.size()) / Math.log(2));
             raiz = construirArvore(dados, 0);
         }
 
-        public double calcularScore(double[] amostra) {
-            if (raiz == null) return 0.5;
-            
-            int profundidade = calcularProfundidade(amostra, raiz, 0);
-            
-            // Normalizar baseado na altura esperada
-            double alturaEsperada = 2.0 * (Math.log(256) + 0.5772156649) - (2.0 * 255.0 / 256.0);
-            return Math.pow(2, -profundidade / alturaEsperada);
+        /** h(x): arestas até a folha mais c(n) da folha, que estima o caminho que faltou percorrer. */
+        public double comprimentoCaminho(double[] amostra) {
+            if (raiz == null) return 0.0;
+            return calcularCaminho(amostra, raiz, 0);
         }
 
         private No construirArvore(List<double[]> dados, int profundidade) {
@@ -320,7 +345,6 @@ public class ServicoIsolationForest {
                 return new No(dados.size());
             }
 
-            Random random = new Random();
             int atributo = random.nextInt(dados.get(0).length);
             
             double min = dados.stream().mapToDouble(d -> d[atributo]).min().orElse(0.0);
@@ -350,15 +374,15 @@ public class ServicoIsolationForest {
             return no;
         }
 
-        private int calcularProfundidade(double[] amostra, No no, int profundidade) {
+        private double calcularCaminho(double[] amostra, No no, int profundidade) {
             if (no.ehFolha()) {
-                return profundidade;
+                return profundidade + comprimentoMedioBuscaSemSucesso(no.tamanho);
             }
-            
+
             if (amostra[no.atributo] < no.divisor) {
-                return calcularProfundidade(amostra, no.esquerda, profundidade + 1);
+                return calcularCaminho(amostra, no.esquerda, profundidade + 1);
             } else {
-                return calcularProfundidade(amostra, no.direita, profundidade + 1);
+                return calcularCaminho(amostra, no.direita, profundidade + 1);
             }
         }
     }

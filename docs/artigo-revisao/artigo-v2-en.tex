@@ -334,15 +334,17 @@ and persistence of each decision in a relational table (PostgreSQL) with
 hash chaining. Three divergences from the text are made explicit:
 (i)~the models evaluated in Section~\ref{sec:results} are those of the
 \emph{offline} Python pipeline, not the Java prototype, which uses a
-different set of fourteen features; (ii)~in the prototype, the ensemble
-score is still combined into a trust score
-($T = 0.4\,H + 0.3\,(1-A) + 0.2\,R + 0.1\,X$, with $H$ success history,
-$A$ AI risk, $R$ recent behavior, and $X$ external factors), and MFA is
-required when $T<0.5$, with no block band; (iii)~layer L5 is not
+different set of fourteen features; (ii)~the prototype applies
+Eq.~(\ref{eq:ensemble}) and the three bands at login (allow, require MFA,
+or block, with the block recorded for audit), but its Java learners are
+not calibrated: in a test of the running system with the 0.3/0.7
+thresholds, every attempt, habitual or atypical, fell in the MFA band
+(risk between 0.41 and 0.52), because the simulated data used to train
+them do not match the features computed at login; (iii)~layer L5 is not
 connected to a Fabric network: the corresponding service is a simulator,
 and integrity verification of the hash chain is not yet functional.
-Aligning the prototype with Eq.~(\ref{eq:ensemble}) and the three bands
-is the next implementation step.
+Training the Java learners on data consistent with the login features and
+calibrating the thresholds is the next implementation step.
 
 \begin{figure}[t]
 \centering

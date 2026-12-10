@@ -341,16 +341,18 @@ persistência de cada decisão em uma tabela relacional (PostgreSQL) com um
 encadeamento de hashes. Três divergências em relação ao texto são
 explicitadas: (i)~os modelos avaliados na Seção~\ref{sec:results} são os
 do pipeline \emph{offline} em Python, e não os do protótipo Java, que usa
-outro conjunto de quatorze atributos; (ii)~no protótipo, o escore do
-ensemble ainda é combinado a um escore de confiança
-($T = 0{,}4\,H + 0{,}3\,(1-A) + 0{,}2\,R + 0{,}1\,X$, com $H$ histórico
-de sucesso, $A$ risco da IA, $R$ comportamento recente e $X$ fatores
-externos), e o MFA é exigido quando $T<0{,}5$, sem faixa de bloqueio;
-(iii)~a camada C5 não está conectada a uma rede Fabric: o serviço
+outro conjunto de quatorze atributos; (ii)~o protótipo aplica a
+Eq.~(\ref{eq:ensemble}) e as três faixas no login (permitir, exigir MFA
+ou bloquear, com o bloqueio registrado para auditoria), mas os seus
+modelos em Java não estão calibrados: num teste com o sistema em execução
+e limiares 0{,}3/0{,}7, todas as tentativas, habituais ou atípicas,
+caíram na faixa de MFA (risco entre 0{,}41 e 0{,}52), porque os dados
+simulados usados no treino não correspondem aos atributos calculados no
+login; (iii)~a camada C5 não está conectada a uma rede Fabric: o serviço
 correspondente é um simulador, e a verificação de integridade da cadeia
-de hashes ainda não é funcional. Alinhar o protótipo à
-Eq.~(\ref{eq:ensemble}) e às três faixas é o próximo passo de
-implementação.
+de hashes ainda não é funcional. Treinar os modelos em Java com dados
+coerentes com os atributos do login e calibrar os limiares é o próximo
+passo de implementação.
 
 \begin{figure}[t]
 \centering

@@ -45,7 +45,7 @@ Sobre os números do revisor (11,3% liberados e 47,6% bloqueados): com o dataset
 
 **1.5 — A Eq. (1) e as bandas não correspondem ao `ServicoScoreConfianca`** (0,4 H + 0,3 IA + 0,2 R + 0,1 X).
 
-Procede. A Seção III da v2 declara a divergência. Os modelos avaliados na Seção VI são os do pipeline Python *offline*. O protótipo Java usa outro escore de confiança e outro conjunto de 14 atributos, exige MFA quando T < 0,5 e não tem faixa de bloqueio. *O alinhamento do código com a Eq. (1) e com as três faixas está pendente.*
+Procede. Os modelos avaliados na Seção VI são os do pipeline Python *offline*, e o protótipo Java usa outro conjunto de 14 atributos. O código foi alinhado (commits `7f39425` e `bab6fe1`, integrados ao `main` em 10/12): o login aplica a Eq. (1) e as três faixas, e o bloqueio responde 403 e fica registrado na trilha de auditoria (`LOGIN_BLOCKED_RISK`). O teste de 09/12, com o sistema em execução, confirmou as três saídas. *Os modelos em Java ainda não estão calibrados*: com os limiares 0,3/0,7, todas as tentativas, habituais ou atípicas, caíram na faixa de MFA (risco de 0,41 a 0,52), porque os dados simulados do treino não correspondem aos atributos calculados no login. A Seção III da v2 diz isso.
 
 **1.6 — Os rótulos não foram "revisados por especialistas".**
 
@@ -149,7 +149,7 @@ Os revisores não apontaram estes pontos, mas os encontramos ao conferir o texto
 | Item | O que falta | Origem |
 |---|---|---|
 | A | Rede Fabric real (≥ 2 organizações), latência de commit, vazão e teste de adulteração | 1.3, 2.4 |
-| B | Alinhar o protótipo Java com a Eq. (1) e as três faixas | 1.5 |
+| B | ~~Alinhar o protótipo Java com a Eq. (1) e as três faixas~~ Feito (commit `7f39425`, integrado ao `main` em 10/12). Falta calibrar os modelos em Java (item K da planilha) | 1.5 |
 | C | Escolher os pesos do ensemble numa partição de validação | 2.3 |
 | D | Fixar as versões das bibliotecas (scikit-learn etc.) e informá-las no artigo | 1.4 |
 | E | Corrigir os defeitos do protótipo encontrados na auditoria (abaixo) | auditoria |
@@ -158,7 +158,8 @@ Os revisores não apontaram estes pontos, mas os encontramos ao conferir o texto
 
 **Defeitos do protótipo (item E), que não entram no artigo:**
 - `ServicoDeepLearning`: o backpropagation só atualiza a camada de saída e usa a entrada bruta em vez das ativações ocultas.
-- `determinarDecisao()` nunca é chamada; nenhum login é bloqueado por risco.
+- ~~`determinarDecisao()` nunca é chamada; nenhum login é bloqueado por risco.~~ Corrigido no commit `7f39425`: o método morto saiu e o login aplica a `PoliticaDecisaoRisco`, com bloqueio auditado.
+- ~~`ServicoIsolationForest`: o escore nunca fica abaixo de ≈0,58 (profundidade limitada a 8, normalização por c(256) sem a correção c(n) nas folhas) e muda a cada execução.~~ Corrigido no commit `bab6fe1`, conforme Liu et al. (2008), com semente fixa. Continua pendente: o treino usa dados simulados que não correspondem aos atributos do login.
 - `BloqueioAutomaticoService` é `@Scheduled`, mas não há `@EnableScheduling`.
 - `BlockchainService` sobrescreve o hash encadeado; o timestamp usado no hash não é armazenado; há condição de corrida por causa do `@Async`.
 - ~~`/api/v1/mfa/validar` emite JWT só com e-mail e código TOTP, sem vínculo com a senha verificada antes.~~ Corrigido no commit `4ae153d` (28/09): o MFA agora exige um desafio de uso único, emitido após a senha válida.

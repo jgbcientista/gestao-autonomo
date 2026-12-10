@@ -1,6 +1,6 @@
 export const environment = {
   production: true,
-  appVersion: '0.0.163',
+  appVersion: '0.0.164',
   apiUrl: '/autonomo',
   aiApiUrl: '/ai-api',
   useKeycloak: false,

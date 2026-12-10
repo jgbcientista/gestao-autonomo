@@ -535,8 +535,8 @@ add(("tab", "Responsabilidade, interface e ameaça tratada por camada",
      ["Camada", "Entrada → saída", "Ameaça tratada", "Estado no protótipo"],
      [["C1 — Captura de contexto", "Requisição de *login* → vetor com 14 critérios", "Fornece a evidência usada pelas camadas C3 e C4", "Parcial: extrai um conjunto de 14 atributos diferente do avaliado"],
       ["C2 — Identidade", "Credencial → identidade verificada e *token*", "Acesso sem credencial válida", "Parcial: senha, JWT próprio e MFA por TOTP; Keycloak disponível como perfil opcional"],
-      ["C3 — Avaliação de risco", "Vetor → escore S ∈ [0, 1]", "Uso de credencial válida em contexto anômalo", "Parcial: modelos avaliados *offline* em Python; versão em Java com outro escore"],
-      ["C4 — Decisão adaptativa", "Escore → permitir, exigir MFA ou bloquear", "Atrito excessivo e passagem silenciosa", "Parcial: MFA exigido abaixo de um limiar; sem faixa de bloqueio"],
+      ["C3 — Avaliação de risco", "Vetor → escore S ∈ [0, 1]", "Uso de credencial válida em contexto anômalo", "Parcial: modelos avaliados *offline* em Python; versão em Java combina os escores pela Equação 1, mas não está calibrada"],
+      ["C4 — Decisão adaptativa", "Escore → permitir, exigir MFA ou bloquear", "Atrito excessivo e passagem silenciosa", "Parcial: três faixas (0,3 e 0,7) aplicadas no *login*, com bloqueio auditado; sem calibração, as tentativas caem na faixa de MFA"],
       ["C5 — Auditoria verificável", "Decisão, *hash* dos critérios e escore → transação confirmada", "Repúdio e adulteração da trilha", "Projetada: registro relacional com encadeamento de *hash*; rede Fabric não integrada"]],
      [3.2, 3.9, 3.7, 4.7], "Elaborado pelo autor (2026)."))
 add(("p", "A separação entre as camadas C3 e C4 é deliberada: a estimativa de risco e a política que a converte "
@@ -659,11 +659,15 @@ add(("p", "A arquitetura descrita neste capítulo é o alvo do projeto. O protó
     "cada decisão em uma tabela relacional (PostgreSQL) com encadeamento de *hash*."))
 add(("p", "Três divergências entre o protótipo e a arquitetura-alvo são registradas para orientar as próximas "
     "etapas: (i) os modelos avaliados no Capítulo 5 são os do *pipeline* *offline* em Python, e não os do "
-    "protótipo em Java, que usa outro conjunto de quatorze atributos; (ii) no protótipo, o escore do *ensemble* é "
-    "combinado a um escore de confiança com outros pesos, e o MFA é exigido abaixo de um limiar único, sem faixa "
-    "de bloqueio; e (iii) a camada C5 não está conectada a uma rede Fabric, pois o serviço correspondente é um "
-    "simulador, e a verificação de integridade da cadeia de *hash* ainda não é funcional. Alinhar o protótipo à "
-    "Equação 1 e às três faixas e implementar a rede Fabric são os próximos passos de implementação (Seção 6.2)."))
+    "protótipo em Java, que usa outro conjunto de quatorze atributos; (ii) o protótipo aplica a Equação 1 e as "
+    "três faixas no *login* (permitir, exigir MFA ou bloquear, com o bloqueio registrado para auditoria), mas os "
+    "seus modelos em Java não estão calibrados: num teste com o sistema em execução e limiares 0,3 e 0,7, todas "
+    "as tentativas, habituais ou atípicas, caíram na faixa de MFA (risco entre 0,41 e 0,52), porque os dados "
+    "simulados usados no treino não correspondem aos atributos calculados no *login*; e (iii) a camada C5 não "
+    "está conectada a uma rede Fabric, pois o serviço correspondente é um simulador, e a verificação de "
+    "integridade da cadeia de *hash* ainda não é funcional. Treinar os modelos em Java com dados coerentes com os "
+    "atributos do *login*, calibrar os limiares e implementar a rede Fabric são os próximos passos de "
+    "implementação (Seção 6.2)."))
 
 # =============================================================================================
 add(("cap", "AVALIAÇÃO E RESULTADOS"))
@@ -822,8 +826,8 @@ add(("p", "Até esta fase, destacam-se como contribuições: (i) uma arquitetura
 
 add(("sec", "Próximos passos"))
 add(("p", "Até a defesa, pretende-se: implementar a camada de auditoria em uma rede Hyperledger Fabric com ao "
-    "menos duas organizações e avaliar a hipótese H3; alinhar o protótipo à Equação 1 e às três faixas de "
-    "decisão; concluir a revisão estruturada nas quatro bases; selecionar pesos e limiares em uma partição de "
+    "menos duas organizações e avaliar a hipótese H3; treinar os modelos do protótipo com dados coerentes com "
+    "os atributos do *login* e calibrar as três faixas de decisão; concluir a revisão estruturada nas quatro bases; selecionar pesos e limiares em uma partição de "
     "validação, com atenção ao cenário de baixa prevalência; incorporar critérios mais difíceis de forjar e "
     "avaliar defesas contra evasão; substituir os dados sintéticos por dados reais ou semirreais, coletados em "
     "ambiente controlado conforme a LGPD; e avaliar a explicabilidade das decisões com SHAP e a usabilidade "
@@ -840,7 +844,8 @@ add(("tab", "Cronograma de atividades",
       ["Revisão do documento de qualificação e exame de qualificação", "nov./2026 – dez./2026", "Em andamento"],
       ["Execução completa da revisão estruturada nas bases", "dez./2026 – jan./2027", "Planejada"],
       ["Implementação da rede Hyperledger Fabric e avaliação da H3", "dez./2026 – fev./2027", "Planejada"],
-      ["Alinhamento do protótipo à Equação 1 e às três faixas", "jan./2027 – fev./2027", "Planejada"],
+      ["Alinhamento do protótipo à Equação 1 e às três faixas", "nov./2026 – dez./2026", "Concluída"],
+      ["Calibração dos modelos do protótipo e dos limiares", "jan./2027 – fev./2027", "Planejada"],
       ["Critérios difíceis de forjar, defesas contra evasão e seleção de pesos", "fev./2027 – abr./2027", "Planejada"],
       ["Coleta de dados semirreais e avaliação do sistema integrado", "mar./2027 – mai./2027", "Planejada"],
       ["Submissão de artigo revisado", "mai./2027", "Planejada"],

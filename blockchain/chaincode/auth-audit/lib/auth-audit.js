@@ -1,20 +1,41 @@
 /*
  * Chaincode para Auditoria de Autenticação
  * Este chaincode gerencia eventos de autenticação na blockchain Hyperledger Fabric
+ *
+ * Regras que valem para todo chaincode Fabric e que este arquivo segue:
+ * - Determinismo: nada de new Date() ou Math.random() em dados gravados ou devolvidos por
+ *   transações; o tempo vem de ctx.stub.getTxTimestamp(), igual em todos os peers endossantes.
+ * - Consultas ricas (CouchDB) sem "sort": o CouchDB recusa sort sem índice; a ordenação é feita aqui.
  */
 
 'use strict';
 
 const { Contract } = require('fabric-contract-api');
 
+const DOC_AUTH = 'authEvent';
+const DOC_CUSTOM = 'customEvent';
+
 class AuthAuditContract extends Contract {
+
+    constructor() {
+        super('AuthAuditContract');
+    }
+
+    // Timestamp da transação (proposta), determinístico entre peers.
+    _txTimestamp(ctx) {
+        const ts = ctx.stub.getTxTimestamp();
+        const seconds = typeof ts.seconds === 'object' && ts.seconds !== null && typeof ts.seconds.toNumber === 'function'
+            ? ts.seconds.toNumber()
+            : Number(ts.seconds);
+        return new Date(seconds * 1000 + Math.floor((ts.nanos || 0) / 1e6)).toISOString();
+    }
 
     // Inicializar o ledger
     async initLedger(ctx) {
         console.info('Inicializando chaincode de auditoria de autenticação');
-        
-        // Criar um evento inicial
+
         const initialEvent = {
+            docType: DOC_AUTH,
             userId: 'system',
             userEmail: 'system@auth.com',
             eventType: 'SYSTEM_INIT',
@@ -23,8 +44,8 @@ class AuthAuditContract extends Contract {
             ipAddress: '127.0.0.1',
             location: 'System',
             dataHash: 'init_hash',
-            timestamp: new Date().toISOString(),
-            confirmations: 1
+            timestamp: this._txTimestamp(ctx),
+            txId: ctx.stub.getTxID()
         };
 
         await ctx.stub.putState('INIT_EVENT', Buffer.from(JSON.stringify(initialEvent)));
@@ -33,142 +54,107 @@ class AuthAuditContract extends Contract {
 
     // Registrar evento de autenticação
     async registerAuthEvent(ctx, userId, userEmail, eventType, decision, riskScore, ipAddress, location, dataHash, timestamp) {
-        console.info(`Registrando evento de autenticação para usuário: ${userEmail}`);
+        const key = ctx.stub.getTxID();
+        console.info(`Registrando evento de autenticação ${eventType} (usuário ${userId}) - TxID: ${key}`);
 
+        const risco = parseFloat(riskScore);
         const authEvent = {
-            userId: userId,
+            docType: DOC_AUTH,
+            userId: String(userId),
             userEmail: userEmail,
             eventType: eventType,
             decision: decision,
-            riskScore: parseFloat(riskScore),
+            riskScore: Number.isFinite(risco) ? risco : null,
             ipAddress: ipAddress,
             location: location,
             dataHash: dataHash,
+            // Momento informado pela aplicação e momento da transação no ledger.
             timestamp: timestamp,
-            confirmations: 0,
-            blockNumber: ctx.stub.getTxID(),
-            txId: ctx.stub.getTxID()
+            ledgerTimestamp: this._txTimestamp(ctx),
+            txId: key
         };
 
-        // Usar o txId como chave
-        const key = ctx.stub.getTxID();
         await ctx.stub.putState(key, Buffer.from(JSON.stringify(authEvent)));
 
-        // Emitir evento para notificação
         ctx.stub.setEvent('AuthEventRegistered', Buffer.from(JSON.stringify({
             txId: key,
-            userId: userId,
+            userId: authEvent.userId,
             eventType: eventType,
             timestamp: timestamp
         })));
 
-        console.info(`Evento registrado com sucesso - TxID: ${key}`);
         return key;
     }
 
     // Consultar evento específico
     async queryAuthEvent(ctx, txId) {
-        console.info(`Consultando evento: ${txId}`);
-
         const eventBytes = await ctx.stub.getState(txId);
         if (!eventBytes || eventBytes.length === 0) {
             throw new Error(`Evento ${txId} não encontrado`);
         }
-
         return eventBytes.toString();
     }
 
-    // Consultar histórico de um usuário
+    // Consultar histórico de um usuário (mais recente primeiro)
     async queryUserHistory(ctx, userId) {
-        console.info(`Consultando histórico do usuário: ${userId}`);
-
-        const query = {
-            selector: {
-                userId: userId
-            },
-            sort: [
-                { timestamp: 'desc' }
-            ]
-        };
-
-        const iterator = await ctx.stub.getQueryResult(JSON.stringify(query));
-        const results = await this._getAllResults(iterator);
-
+        const query = { selector: { docType: DOC_AUTH, userId: String(userId) } };
+        const results = await this._query(ctx, query);
+        results.sort((a, b) => this._cmp(b.Record.timestamp, a.Record.timestamp));
         return JSON.stringify(results);
     }
 
-    // Consultar transações por período
+    // Consultar transações por período (timestamps ISO-8601, comparação lexicográfica)
     async queryTransactionsByPeriod(ctx, startTime, endTime) {
-        console.info(`Consultando transações entre ${startTime} e ${endTime}`);
-
         const query = {
             selector: {
-                timestamp: {
-                    '$gte': startTime,
-                    '$lte': endTime
-                }
-            },
-            sort: [
-                { timestamp: 'desc' }
-            ]
+                docType: DOC_AUTH,
+                timestamp: { '$gte': startTime, '$lte': endTime }
+            }
         };
-
-        const iterator = await ctx.stub.getQueryResult(JSON.stringify(query));
-        const results = await this._getAllResults(iterator);
-
+        const results = await this._query(ctx, query);
+        results.sort((a, b) => this._cmp(b.Record.timestamp, a.Record.timestamp));
         return JSON.stringify(results);
     }
 
-    // Consultar transações de alto risco
+    // Consultar transações de alto risco (maior risco primeiro)
     async queryHighRiskTransactions(ctx, minRiskScore) {
-        console.info(`Consultando transações de alto risco (>${minRiskScore})`);
-
         const query = {
             selector: {
-                riskScore: {
-                    '$gte': parseFloat(minRiskScore)
-                }
-            },
-            sort: [
-                { riskScore: 'desc' },
-                { timestamp: 'desc' }
-            ]
+                docType: DOC_AUTH,
+                riskScore: { '$gte': parseFloat(minRiskScore) }
+            }
         };
-
-        const iterator = await ctx.stub.getQueryResult(JSON.stringify(query));
-        const results = await this._getAllResults(iterator);
-
+        const results = await this._query(ctx, query);
+        results.sort((a, b) => (b.Record.riskScore - a.Record.riskScore)
+            || this._cmp(b.Record.timestamp, a.Record.timestamp));
         return JSON.stringify(results);
     }
 
     // Verificar se uma transação existe
     async verifyTransaction(ctx, txId) {
-        console.info(`Verificando transação: ${txId}`);
-
         const eventBytes = await ctx.stub.getState(txId);
-        return (eventBytes && eventBytes.length > 0).toString();
+        return (!!eventBytes && eventBytes.length > 0).toString();
     }
 
     // Registrar evento personalizado
     async registerCustomEvent(ctx, eventType, eventData, userId, timestamp) {
-        console.info(`Registrando evento personalizado: ${eventType}`);
-
+        const key = ctx.stub.getTxID();
         const customEvent = {
+            docType: DOC_CUSTOM,
             eventType: eventType,
             eventData: eventData,
-            userId: userId,
+            userId: String(userId),
             timestamp: timestamp,
-            txId: ctx.stub.getTxID()
+            ledgerTimestamp: this._txTimestamp(ctx),
+            txId: key
         };
 
-        const key = ctx.stub.getTxID();
         await ctx.stub.putState(key, Buffer.from(JSON.stringify(customEvent)));
 
-        // Emitir evento
         ctx.stub.setEvent('CustomEventRegistered', Buffer.from(JSON.stringify({
             txId: key,
             eventType: eventType,
-            userId: userId,
+            userId: customEvent.userId,
             timestamp: timestamp
         })));
 
@@ -177,7 +163,6 @@ class AuthAuditContract extends Contract {
 
     // Ping para teste de conectividade
     async ping(ctx) {
-        console.info('Ping recebido');
         return 'pong';
     }
 
@@ -187,41 +172,16 @@ class AuthAuditContract extends Contract {
             name: 'AuthAuditContract',
             version: '1.0.0',
             description: 'Chaincode para auditoria de eventos de autenticação',
-            timestamp: new Date().toISOString()
+            channel: ctx.stub.getChannelID(),
+            mspId: ctx.clientIdentity.getMSPID()
         });
     }
 
-    // Método auxiliar para processar resultados de consulta
-    async _getAllResults(iterator) {
-        const allResults = [];
-        let res = await iterator.next();
-
-        while (!res.done) {
-            if (res.value && res.value.value.toString()) {
-                const jsonRes = {};
-                jsonRes.Key = res.value.key;
-                
-                try {
-                    jsonRes.Record = JSON.parse(res.value.value.toString('utf8'));
-                } catch (err) {
-                    console.log(err);
-                    jsonRes.Record = res.value.value.toString('utf8');
-                }
-                
-                allResults.push(jsonRes);
-            }
-            res = await iterator.next();
-        }
-
-        iterator.close();
-        return allResults;
-    }
-
-    // Método para consultar com paginação
+    // Consulta com paginação (consulta CouchDB livre enviada pela aplicação)
     async queryWithPagination(ctx, queryString, pageSize, bookmark) {
         const { iterator, metadata } = await ctx.stub.getQueryResultWithPagination(
-            queryString, 
-            parseInt(pageSize), 
+            queryString,
+            parseInt(pageSize, 10),
             bookmark
         );
 
@@ -236,26 +196,20 @@ class AuthAuditContract extends Contract {
         });
     }
 
-    // Obter estatísticas gerais
+    // Obter estatísticas gerais dos eventos de autenticação
     async getStatistics(ctx) {
-        console.info('Obtendo estatísticas gerais');
-
-        // Consultar todos os eventos (limitado)
         const query = {
-            selector: {},
+            selector: { docType: DOC_AUTH },
             fields: ['eventType', 'decision', 'riskScore', 'timestamp']
         };
+        const results = await this._query(ctx, query);
 
-        const iterator = await ctx.stub.getQueryResult(JSON.stringify(query));
-        const results = await this._getAllResults(iterator);
-
-        // Calcular estatísticas
         const stats = {
             totalEvents: results.length,
             eventTypes: {},
             decisions: {},
             avgRiskScore: 0,
-            timestamp: new Date().toISOString()
+            computedAt: this._txTimestamp(ctx)
         };
 
         let totalRiskScore = 0;
@@ -263,16 +217,11 @@ class AuthAuditContract extends Contract {
 
         results.forEach(result => {
             const record = result.Record;
-            
-            // Contar tipos de evento
             stats.eventTypes[record.eventType] = (stats.eventTypes[record.eventType] || 0) + 1;
-            
-            // Contar decisões
             stats.decisions[record.decision] = (stats.decisions[record.decision] || 0) + 1;
-            
-            // Calcular média de risk score
-            if (record.riskScore && !isNaN(record.riskScore)) {
-                totalRiskScore += parseFloat(record.riskScore);
+            const risco = parseFloat(record.riskScore);
+            if (Number.isFinite(risco)) {
+                totalRiskScore += risco;
                 validRiskScores++;
             }
         });
@@ -283,6 +232,38 @@ class AuthAuditContract extends Contract {
 
         return JSON.stringify(stats);
     }
+
+    async _query(ctx, query) {
+        const iterator = await ctx.stub.getQueryResult(JSON.stringify(query));
+        return this._getAllResults(iterator);
+    }
+
+    _cmp(a, b) {
+        return String(a || '').localeCompare(String(b || ''));
+    }
+
+    // Método auxiliar para processar resultados de consulta
+    async _getAllResults(iterator) {
+        const allResults = [];
+        try {
+            let res = await iterator.next();
+            while (!res.done) {
+                if (res.value && res.value.value && res.value.value.toString()) {
+                    const jsonRes = { Key: res.value.key };
+                    try {
+                        jsonRes.Record = JSON.parse(res.value.value.toString('utf8'));
+                    } catch (err) {
+                        jsonRes.Record = res.value.value.toString('utf8');
+                    }
+                    allResults.push(jsonRes);
+                }
+                res = await iterator.next();
+            }
+        } finally {
+            await iterator.close();
+        }
+        return allResults;
+    }
 }
 
-module.exports = AuthAuditContract; 
+module.exports = AuthAuditContract;

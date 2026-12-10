@@ -74,6 +74,10 @@ public class TransacaoBlockchain {
     @Column(name = "nome_rede")
     private String nomeRede;
 
+    /** ID da transação no ledger Hyperledger Fabric (null enquanto não foi gravada lá). */
+    @Column(name = "id_transacao_fabric", unique = true)
+    private String idTransacaoFabric;
+
     @Column(name = "endereco_contrato_inteligente")
     private String enderecoContratoInteligente;
 

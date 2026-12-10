@@ -306,6 +306,22 @@ ai:
 
 blockchain:
   enabled: true
+  network:
+    type: hyperledger
+    name: ${FABRIC_NETWORK_NAME:hyperledger-fabric}
+  # Rede Hyperledger Fabric real (blockchain/fabric-network no repositório).
+  # Sem a rede no ar os eventos ficam PENDENTES no banco e são reenviados; não há simulação.
+  hyperledger:
+    simulation-mode: ${FABRIC_SIMULATION_MODE:false}
+    channel: ${FABRIC_CHANNEL:mychannel}
+    chaincode: ${FABRIC_CHAINCODE:auth-audit}
+    organization: ${FABRIC_MSP_ID:Org1MSP}
+    peer: ${FABRIC_PEER_ENDPOINT:localhost:7051}
+    peer-host-alias: ${FABRIC_PEER_HOST_ALIAS:peer0.org1.example.com}
+    tls-enabled: ${FABRIC_TLS_ENABLED:true}
+    tls-cert-path: ${FABRIC_TLS_CERT_PATH:/opt/fabric/tls/ca.crt}
+    certificate-path: ${FABRIC_CERT_PATH:/opt/fabric/msp/signcerts}
+    private-key-path: ${FABRIC_KEY_PATH:/opt/fabric/msp/keystore}
 
 app:
   base-url: ${APP_BASE_URL:http://209.50.240.20:4200}

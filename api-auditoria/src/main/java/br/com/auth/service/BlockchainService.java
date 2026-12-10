@@ -60,6 +60,8 @@ public class BlockchainService {
 
     private Web3j web3j;
     private Credentials credentials;
+    private static final long INTERVALO_REENVIO_SEGUNDOS = 60;
+    private java.util.concurrent.ScheduledExecutorService reenvioFabric;
 
     @PostConstruct
     public void initialize() {
@@ -68,7 +70,11 @@ public class BlockchainService {
                 if ("hyperledger".equalsIgnoreCase(networkType)) {
                     log.info("Blockchain service initialized for Hyperledger Fabric network");
                     if (hyperledgerFabricService != null) {
-                        log.info("HyperledgerFabricService disponível e integrado");
+                        log.info("HyperledgerFabricService disponível e integrado (simulação: {})",
+                                hyperledgerFabricService.isModoSimulacao());
+                        if (!hyperledgerFabricService.isModoSimulacao()) {
+                            iniciarReenvioFabric();
+                        }
                     } else {
                         log.warn("HyperledgerFabricService não disponível, usando simulação");
                     }
@@ -85,6 +91,115 @@ public class BlockchainService {
             }
         } else {
             log.info("Blockchain service is disabled");
+        }
+    }
+
+    private void iniciarReenvioFabric() {
+        reenvioFabric = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "fabric-reenvio");
+            t.setDaemon(true);
+            return t;
+        });
+        reenvioFabric.scheduleWithFixedDelay(this::reenviarPendentesFabric,
+                INTERVALO_REENVIO_SEGUNDOS, INTERVALO_REENVIO_SEGUNDOS, java.util.concurrent.TimeUnit.SECONDS);
+        log.info("Reenvio de eventos pendentes ao Fabric a cada {}s", INTERVALO_REENVIO_SEGUNDOS);
+    }
+
+    @jakarta.annotation.PreDestroy
+    public void encerrar() {
+        if (reenvioFabric != null) {
+            reenvioFabric.shutdownNow();
+        }
+    }
+
+    /**
+     * Grava a transação no ledger Fabric e, se o commit voltar VALID, marca como CONFIRMADO com o
+     * ID e o bloco do Fabric. Em caso de falha deixa PENDENTE (nada de hash simulado).
+     */
+    boolean enviarParaFabric(TransacaoBlockchain transacao) {
+        try {
+            HyperledgerFabricService.ResultadoTransacaoFabric resultado = hyperledgerFabricService
+                    .submitAuthenticationTransaction(transacao)
+                    .get(2, java.util.concurrent.TimeUnit.MINUTES);
+            transacao.setIdTransacaoFabric(resultado.txId());
+            transacao.setNumeroBloco(resultado.numeroBloco());
+            transacao.setStatusConfirmacao(TransacaoBlockchain.StatusConfirmacao.CONFIRMADO);
+            transacao.setConfirmacoes(1);
+            transacao.setVerificado(true);
+            transacao.setConfirmadoEm(LocalDateTime.now());
+            repositorioTransacaoBlockchain.save(transacao);
+            log.info("🔗 Evento {} (id {}) gravado no Hyperledger Fabric: tx {} no bloco {}",
+                    transacao.getTipoEvento(), transacao.getId(), resultado.txId(), resultado.numeroBloco());
+            return true;
+        } catch (Exception e) {
+            Throwable causa = e instanceof java.util.concurrent.ExecutionException && e.getCause() != null ? e.getCause() : e;
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            log.error("🔗 Falha ao gravar o evento id {} no Hyperledger Fabric; fica PENDENTE para reenvio: {}",
+                    transacao.getId(), causa.getMessage());
+            return false;
+        }
+    }
+
+    /** Reenvia ao Fabric os eventos que ficaram pendentes (rede fora do ar no momento do login). */
+    void reenviarPendentesFabric() {
+        try {
+            List<TransacaoBlockchain> pendentes = repositorioTransacaoBlockchain
+                    .findTop50ByStatusConfirmacaoAndIdTransacaoFabricIsNullAndCriadoEmBeforeOrderByIdAsc(
+                            TransacaoBlockchain.StatusConfirmacao.PENDENTE, LocalDateTime.now().minusMinutes(2));
+            if (pendentes.isEmpty()) {
+                return;
+            }
+            if (!Boolean.TRUE.equals(hyperledgerFabricService.testConnectivity().get(30, java.util.concurrent.TimeUnit.SECONDS))) {
+                log.warn("🔗 {} evento(s) pendente(s) de gravação no Fabric; rede indisponível, nova tentativa em {}s",
+                        pendentes.size(), INTERVALO_REENVIO_SEGUNDOS);
+                return;
+            }
+            int enviados = 0;
+            for (TransacaoBlockchain transacao : pendentes) {
+                if (!enviarParaFabric(transacao)) {
+                    break;
+                }
+                enviados++;
+            }
+            log.info("🔗 Reenvio ao Fabric: {} de {} pendente(s) gravado(s)", enviados, pendentes.size());
+        } catch (Exception e) {
+            log.warn("🔗 Erro no reenvio de pendentes ao Fabric: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * Confere o registro local contra o ledger Fabric: o evento gravado lá precisa ter o mesmo
+     * hashDados, decisão e usuário. Devolve null quando não há como conferir (sem ID Fabric,
+     * modo simulação ou rede indisponível).
+     */
+    public Boolean verificarNoLedger(TransacaoBlockchain transacao) {
+        if (transacao.getIdTransacaoFabric() == null || hyperledgerFabricService == null
+                || hyperledgerFabricService.isModoSimulacao()) {
+            return null;
+        }
+        try {
+            String json = hyperledgerFabricService.queryTransaction(transacao.getIdTransacaoFabric())
+                    .get(30, java.util.concurrent.TimeUnit.SECONDS);
+            Map<?, ?> evento = new com.fasterxml.jackson.databind.ObjectMapper().readValue(json, Map.class);
+            boolean confere = java.util.Objects.equals(evento.get("dataHash"), transacao.getHashDados())
+                    && java.util.Objects.equals(evento.get("decision"), transacao.getDecisao())
+                    && java.util.Objects.equals(evento.get("userId"), String.valueOf(transacao.getUsuarioId()));
+            if (!confere) {
+                log.warn("Registro local id {} DIVERGE do ledger Fabric (tx {})", transacao.getId(),
+                        transacao.getIdTransacaoFabric());
+            }
+            return confere;
+        } catch (Exception e) {
+            Throwable causa = e instanceof java.util.concurrent.ExecutionException && e.getCause() != null ? e.getCause() : e;
+            if (causa.getMessage() != null && causa.getMessage().contains("não encontrado")) {
+                log.warn("Transação Fabric {} do registro id {} não existe no ledger", transacao.getIdTransacaoFabric(),
+                        transacao.getId());
+                return false;
+            }
+            log.warn("Não foi possível conferir o registro id {} no ledger: {}", transacao.getId(), causa.getMessage());
+            return null;
         }
     }
 
@@ -155,22 +270,16 @@ public class BlockchainService {
             if (blockchainEnabled) {
                 log.info("🔗 Blockchain habilitado, processando evento...");
                 if ("hyperledger".equalsIgnoreCase(networkType) && hyperledgerFabricService != null) {
-                    // Usa Hyperledger Fabric
-                    try {
-                        String hlTxHash = hyperledgerFabricService.submitAuthenticationTransaction(transacaoSalva).get();
-
-                        // Atualiza com o hash da transação
-                        transacaoSalva.setHashTransacao(hlTxHash);
-                        transacaoSalva.setStatusConfirmacao(TransacaoBlockchain.StatusConfirmacao.CONFIRMADO);
-                        transacaoSalva.setVerificado(true);
-                        repositorioTransacaoBlockchain.save(transacaoSalva);
-
-                        log.info("Authentication event recorded to Hyperledger Fabric with hash: {}", hlTxHash);
-                        return CompletableFuture.completedFuture(hlTxHash);
-                    } catch (Exception e) {
-                        log.error("Erro ao enviar para Hyperledger Fabric, usando simulação", e);
+                    if (hyperledgerFabricService.isModoSimulacao()) {
                         return simulateBlockchainTransaction(transacaoSalva, dataHash);
                     }
+                    // Hyperledger Fabric real. O hashTransacao continua sendo o hash da cadeia local
+                    // (o próximo registro encadeia nele); o ID do Fabric vai em idTransacaoFabric.
+                    // Se a rede falhar, o registro fica PENDENTE e o reenvio periódico tenta de novo.
+                    if (enviarParaFabric(transacaoSalva)) {
+                        return CompletableFuture.completedFuture(transacaoSalva.getIdTransacaoFabric());
+                    }
+                    return CompletableFuture.completedFuture(null);
                 } else if (web3j != null && credentials != null) {
                     // Usa Ethereum/Web3j
                     String ethTxHash = sendToBlockchain(dataHash, eventType);
@@ -293,7 +402,9 @@ public class BlockchainService {
     }
 
     public Optional<TransacaoBlockchain> getTransactionByHash(String txHash) {
-        return repositorioTransacaoBlockchain.findByHashTransacao(txHash);
+        // Aceita o hash da cadeia local ou o ID da transação no Hyperledger Fabric
+        return repositorioTransacaoBlockchain.findByHashTransacao(txHash)
+                .or(() -> repositorioTransacaoBlockchain.findByIdTransacaoFabric(txHash));
     }
 
     public List<TransacaoBlockchain> getUnverifiedTransactions() {
@@ -373,6 +484,10 @@ public class BlockchainService {
 
         int blocosVerificados = 0;
         int blocosComprometidos = 0;
+        int conferidosNoLedger = 0;
+        int divergentesDoLedger = 0;
+        int semRegistroNoLedger = 0;
+        int ledgerIndisponivel = 0;
         String ultimoHash = "0x0000000000000000000000000000000000000000000000000000000000000000";
 
         for (TransacaoBlockchain transacao : todasTransacoes) {
@@ -392,6 +507,20 @@ public class BlockchainService {
                 blocosComprometidos++;
             }
 
+            // Conferir contra o ledger Fabric (quando o evento foi gravado lá)
+            Boolean noLedger = verificarNoLedger(transacao);
+            if (noLedger == null) {
+                if (transacao.getIdTransacaoFabric() == null) {
+                    semRegistroNoLedger++;
+                } else {
+                    ledgerIndisponivel++;
+                }
+            } else if (noLedger) {
+                conferidosNoLedger++;
+            } else {
+                divergentesDoLedger++;
+            }
+
             ultimoHash = transacao.getHashTransacao();
         }
 
@@ -399,7 +528,11 @@ public class BlockchainService {
         resultado.put("totalBlocos", todasTransacoes.size());
         resultado.put("blocosVerificados", blocosVerificados);
         resultado.put("blocosComprometidos", blocosComprometidos);
-        resultado.put("integridadeOk", blocosComprometidos == 0);
+        resultado.put("integridadeOk", blocosComprometidos == 0 && divergentesDoLedger == 0);
+        resultado.put("conferidosNoLedger", conferidosNoLedger);
+        resultado.put("divergentesDoLedger", divergentesDoLedger);
+        resultado.put("semRegistroNoLedger", semRegistroNoLedger);
+        resultado.put("ledgerIndisponivel", ledgerIndisponivel);
         resultado.put("verificadoEm", LocalDateTime.now());
         return resultado;
     }

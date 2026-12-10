@@ -156,13 +156,17 @@ public class BlockchainAuditoriaController {
         // Verificação real: recalcular hash e verificar encadeamento
         boolean integridadeHash = blockchainService.verificarIntegridadeReal(transacao);
         boolean verificadoDb = Boolean.TRUE.equals(transacao.getVerificado());
-        boolean integridadeOk = integridadeHash && verificadoDb;
+        // Conferência no ledger Fabric: null = não há como conferir (sem ID Fabric ou rede fora)
+        Boolean confereLedger = blockchainService.verificarNoLedger(transacao);
+        boolean integridadeOk = integridadeHash && verificadoDb && !Boolean.FALSE.equals(confereLedger);
 
         Map<String, Object> resultado = new HashMap<>();
         resultado.put("hash", hash);
         resultado.put("integridadeOk", integridadeOk);
         resultado.put("integridadeHash", integridadeHash);
         resultado.put("verificadoDb", verificadoDb);
+        resultado.put("idTransacaoFabric", transacao.getIdTransacaoFabric());
+        resultado.put("confereLedgerFabric", confereLedger);
         resultado.put("hashBlocoAnterior", transacao.getHashBlocoAnterior());
         resultado.put("hashDados", transacao.getHashDados());
         resultado.put("verificadoEm", LocalDateTime.now());
@@ -171,7 +175,9 @@ public class BlockchainAuditoriaController {
         if (!integridadeOk) {
             String alerta = !integridadeHash
                 ? "INTEGRIDADE COMPROMETIDA - Hash recalculado não corresponde ao armazenado"
-                : "TRANSAÇÃO NÃO VERIFICADA - Aguardando confirmação na blockchain";
+                : Boolean.FALSE.equals(confereLedger)
+                    ? "INTEGRIDADE COMPROMETIDA - Registro local diverge do ledger Hyperledger Fabric"
+                    : "TRANSAÇÃO NÃO VERIFICADA - Aguardando confirmação na blockchain";
             resultado.put("alerta", alerta);
             log.warn("Integridade comprometida detectada para transação: {} (hash={}, db={})",
                 hash, integridadeHash, verificadoDb);

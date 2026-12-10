@@ -281,6 +281,18 @@
             <artifactId>totp</artifactId>
             <version>1.7.1</version>
         </dependency>
+        <!-- Hyperledger Fabric Gateway (Fabric 2.4+): cliente real do peer via gRPC -->
+        <dependency>
+            <groupId>org.hyperledger.fabric</groupId>
+            <artifactId>fabric-gateway</artifactId>
+            <version>1.7.1</version>
+        </dependency>
+        <dependency>
+            <groupId>io.grpc</groupId>
+            <artifactId>grpc-netty-shaded</artifactId>
+            <version>1.69.0</version>
+            <scope>runtime</scope>
+        </dependency>
     </dependencies>
 
     <build>

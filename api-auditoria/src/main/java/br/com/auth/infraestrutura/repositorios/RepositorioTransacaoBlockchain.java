@@ -16,6 +16,8 @@ public interface RepositorioTransacaoBlockchain extends JpaRepository<TransacaoB
 
     Optional<TransacaoBlockchain> findByHashTransacao(String hashTransacao);
 
+    Optional<TransacaoBlockchain> findByIdTransacaoFabric(String idTransacaoFabric);
+
     List<TransacaoBlockchain> findByUsuarioId(Long usuarioId);
 
     List<TransacaoBlockchain> findByUsuarioEmail(String usuarioEmail);
@@ -33,6 +35,10 @@ public interface RepositorioTransacaoBlockchain extends JpaRepository<TransacaoB
     List<TransacaoBlockchain> findByStatusConfirmacao(TransacaoBlockchain.StatusConfirmacao status);
 
     List<TransacaoBlockchain> findByVerificado(Boolean verificado);
+
+    /** Pendentes de gravação no Fabric criadas antes do instante dado (para reenvio). */
+    List<TransacaoBlockchain> findTop50ByStatusConfirmacaoAndIdTransacaoFabricIsNullAndCriadoEmBeforeOrderByIdAsc(
+            TransacaoBlockchain.StatusConfirmacao status, java.time.LocalDateTime antesDe);
 
     @Query("SELECT t FROM TransacaoBlockchain t WHERE t.pontuacaoRisco >= :pontuacao")
     List<TransacaoBlockchain> findByPontuacaoRiscoGreaterThan(@Param("pontuacao") Double pontuacao);

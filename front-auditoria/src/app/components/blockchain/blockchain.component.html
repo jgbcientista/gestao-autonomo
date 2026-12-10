@@ -452,6 +452,10 @@
                   <span class="detail-label">Rede</span>
                   <span class="detail-value">{{ transacaoBuscada.nomeRede }}</span>
                 </div>
+                <div class="detail-item" *ngIf="transacaoBuscada.idTransacaoFabric">
+                  <span class="detail-label">Transação no Fabric</span>
+                  <span class="detail-value hash-value">{{ transacaoBuscada.idTransacaoFabric }}</span>
+                </div>
               </div>
             </div>
           </div>
@@ -742,6 +746,13 @@
               <div class="detail-item" *ngIf="transacaoSelecionada.numeroBloco">
                 <span class="detail-label">Número do Bloco</span>
                 <span class="detail-value">#{{ transacaoSelecionada.numeroBloco }}</span>
+              </div>
+              <div class="detail-item" *ngIf="transacaoSelecionada.idTransacaoFabric">
+                <span class="detail-label">Transação no Hyperledger Fabric</span>
+                <span class="detail-value hash-value">{{ transacaoSelecionada.idTransacaoFabric }}</span>
+                <button class="btn-copy" (click)="copiarHash(transacaoSelecionada.idTransacaoFabric)" title="Copiar">
+                  <i class="bi bi-clipboard"></i>
+                </button>
               </div>
               <div class="detail-item" *ngIf="transacaoSelecionada.hashBloco">
                 <span class="detail-label">Hash do Bloco</span>

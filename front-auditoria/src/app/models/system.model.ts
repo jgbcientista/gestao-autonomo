@@ -195,6 +195,8 @@ export interface BlockchainTransaction {
   hashTransacao: string;
   statusConfirmacao: 'PENDENTE' | 'CONFIRMADA' | 'FALHADA';
   numeroBloco?: number;
+  /** ID da transação no ledger Hyperledger Fabric (ausente enquanto pendente). */
+  idTransacaoFabric?: string;
   confirmacoes: number;
   scoreRisco: number;
   decisao: 'APROVADA' | 'NEGADA' | 'PENDENTE';

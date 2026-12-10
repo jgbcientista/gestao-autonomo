@@ -182,10 +182,17 @@ the resulting decision to a tamper-evident record.
 \textbf{Risk-based authentication.} Wiefling \emph{et
 al.}~\cite{wiefling2019} conducted the first large-scale empirical
 study of RBA in the wild, and later work~\cite{wiefling2023} showed
-that risk factors must be carefully tuned per service. Our proposal
-follows this line but replaces fixed heuristics---and the single-signal,
-statistically-scored models that preceded them~\cite{freeman2016}---with
-a multi-signal ML ensemble, and adds a non-repudiation layer.
+that risk factors must be carefully tuned per service. More recent
+work learns the risk decision itself: RLAuth~\cite{picard2023} casts
+login verification as binary anomaly detection solved by a deep
+reinforcement-learning agent that selects the authentication method per
+request, and Papaioannou \emph{et al.}~\cite{papaioannou2023} survey
+quantitative risk-estimation approaches---machine learning, fuzzy logic,
+and Monte Carlo models---for user authentication on smartphones. Our
+proposal follows this line but replaces fixed heuristics---and the
+single-signal, statistically-scored models that preceded
+them~\cite{freeman2016}---with a multi-signal ML ensemble, and adds a
+non-repudiation layer that none of these works addresses.
 
 \textbf{Anomaly detection.} Isolation Forest~\cite{liu2008} is a
 reference for unsupervised outlier detection in high-dimensional
@@ -200,7 +207,14 @@ as \emph{decoupled} from the decision mechanism. Systems such as
 BlockAudit~\cite{blockaudit} demonstrate scalable, tamper-evident audit
 logs on a blockchain, but the logged events originate in applications
 external to the recording layer, so the record attests \emph{that} an
-event occurred without binding it to the reasoning that produced it. The
+event occurred without binding it to the reasoning that produced it.
+The same holds for EngraveChain~\cite{shekhtman2021}, a tamper-proof
+distributed log system, and for BCFL~\cite{awusondavid2021}, which
+preserves cloud logs on a permissioned blockchain as admissible forensic
+evidence: both secure the \emph{storage} of events, not the decision
+that generated them. In the works surveyed, we found no peer-reviewed
+proposal that couples an AI-driven authentication decision to its record
+on a blockchain. The
 intended distinguishing feature of this work is to integrate, in a single flow,
 the adaptive AI decision and its immutable record on a permissioned
 ledger, so that each stored entry carries the very features and score
@@ -210,34 +224,46 @@ of research simultaneously provides (i)~fusion of multiple contextual
 and behavioral signals, (ii)~an adaptive ensemble decision, and
 (iii)~audit immutability coupled to the decision.
 
-\begin{table}[t]
-\caption{Positioning Against Representative Related Work}
+\begin{table*}[t]
+\caption{Comparison With Related Work}
 \label{tab:related}
 \centering
-\footnotesize
-\setlength{\tabcolsep}{3.5pt}
-\renewcommand{\arraystretch}{1.2}
-\begin{tabular}{@{}p{1.85cm}p{1.3cm}ccc@{}}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}p{2.0cm}p{2.5cm}p{2.5cm}p{1.6cm}cc p{2.7cm}p{2.7cm}@{}}
 \toprule
-\textbf{Work} & \textbf{Signals} & \textbf{Adapt.} & \textbf{Audit} & \textbf{Data} \\
+\textbf{Work} & \textbf{Objective} & \textbf{Techniques} & \textbf{Data} & \textbf{AI} & \textbf{BC} & \textbf{Main limitation} & \textbf{Difference in this work} \\
 \midrule
-TypeNet~\cite{acien2022} & Keystroke & \checkmark & --- & Real \\
-Touchalytics~\cite{frank2013} & Touch & \checkmark & --- & Real \\
-Freeman~\cite{freeman2016} & IP/geo/UA & Part. & --- & Real \\
-Alaca~\cite{alaca2016} & Device fp. & --- & --- & --- \\
-Andriam.~\cite{andriamilanto2021} & Browser fp. & --- & --- & Real \\
-RBA~\cite{wiefling2019} & IP/context & Part. & --- & Real \\
-Iso.\ Forest~\cite{liu2008} & Generic & Unsup. & --- & --- \\
-BlockAudit~\cite{blockaudit} & Log events & --- & \checkmark & --- \\
-\textbf{This work} & \textbf{14 ctx.+beh.} & \textbf{Ens.} & \textbf{Des.} & Synth. \\
+\multicolumn{8}{@{}l}{\emph{Contextual and risk-based authentication}} \\
+Freeman et al.\ 2016~\cite{freeman2016} & Score the authenticity of a login & Statistical model of IP, geolocation, and browser features & Real & Stat. & --- & Few signals; no record of the decision & 14-feature ensemble; decision bound to its record (designed) \\
+Wiefling et al.\ 2019~\cite{wiefling2019} & Characterize RBA deployed in the wild & Empirical study of online services & Real & --- & --- & Descriptive; proposes no model & Proposes and evaluates a model \\
+Wiefling et al.\ 2023~\cite{wiefling2023} & Evaluate and improve RBA on a large service & RBA risk scoring with tuned parameters & Real & Part. & --- & Dominated by IP/browser signals; no audit layer & Multi-signal ensemble; audit layer (designed) \\
+Picard and Pierre 2023~\cite{picard2023} & Select the authentication method by risk & Deep reinforcement-learning classifier & Public dataset & \checkmark & --- & Decision not auditable by third parties & Decision recorded with its features and score (designed) \\
+Papaioannou et al.\ 2023~\cite{papaioannou2023} & Survey risk estimation for smartphone authentication & Review of ML, fuzzy, and Monte Carlo models & --- (survey) & Survey & --- & Mobile scope; no artifact & Web scope; ensemble evaluated on synthetic data \\
+\multicolumn{8}{@{}l}{\emph{Behavioral biometrics and device fingerprinting}} \\
+Frank et al.\ 2013~\cite{frank2013} & Continuous authentication by touch & Touch features with kNN/SVM & Real & \checkmark & --- & Single signal; mobile only & Fuses context and behavior \\
+Acien et al.\ 2022~\cite{acien2022} & Keystroke biometrics at scale & Recurrent deep network & Real (public) & \checkmark & --- & Single signal; no contextual risk & Keystroke as one of 14 features \\
+Stragapede et al.\ 2024~\cite{stragapede2024} & Mobile keystroke biometrics & Transformer & Real (public) & \checkmark & --- & Single signal; mobile only & Same as above \\
+Alaca and van Oorschot 2016~\cite{alaca2016} & Classify device-fingerprinting methods & Analytical framework & --- & --- & --- & No decision evaluation & Fingerprint used inside the risk decision \\
+Andriamilanto et al.\ 2021~\cite{andriamilanto2021} & Assess browser fingerprints for web authentication & Large-scale empirical analysis & Real & --- & --- & One signal family & Combined with other signals \\
+\multicolumn{8}{@{}l}{\emph{Anomaly detection}} \\
+Liu et al.\ 2008~\cite{liu2008} & Unsupervised outlier detection & Isolation trees & Benchmarks & \checkmark & --- & Generic; not authentication-specific & Used as one ensemble component \\
+\multicolumn{8}{@{}l}{\emph{Blockchain for auditing}} \\
+Ahmad et al.\ 2019~\cite{blockaudit} & Tamper-evident audit logs & Permissioned blockchain & n/a & --- & \checkmark & Events produced outside the ledger & Record coupled to the decision (designed) \\
+Shekhtman and Waisbard 2021~\cite{shekhtman2021} & Tamper-proof distributed log system & Blockchain-based log & n/a & --- & \checkmark & Generic logging; no risk decision & Same as above \\
+Awuson-David et al.\ 2021~\cite{awusondavid2021} & Admissible forensic evidence in the cloud & Logs on a permissioned blockchain & n/a & --- & \checkmark & Forensics after the fact; no access decision & Same as above \\
+\midrule
+\textbf{This work} & Contextual authentication with auditable decisions & IF + RF + MLP ensemble; three risk bands & Synthetic & \checkmark & Des. & Synthetic data; ledger designed, not implemented & --- \\
 \bottomrule
 \end{tabular}
 
 \vspace{2pt}
-{\footnotesize \emph{Adapt.}: adaptive/learned decision (Part.: partial;
-Ens.: ensemble). \emph{Audit}: immutable audit coupled to the decision
-(Des.: designed, not yet implemented).}
-\end{table}
+{\scriptsize \emph{AI}: learned decision (Stat.: statistical model; Part.: partial).
+\emph{BC}: blockchain record (Des.: designed, not yet implemented). n/a: no
+authentication data involved. In the works surveyed, no peer-reviewed proposal
+couples an AI-driven authentication decision to a blockchain record.}
+\end{table*}
 
 \section{Proposed Architecture}
 \label{sec:arch}
@@ -872,6 +898,10 @@ effective and independently verifiable.
 \bibitem{andriamilanto2021} N. Andriamilanto, T. Allard, G. Le Guelvouit, and A. Garel, ``A Large-scale Empirical Analysis of Browser Fingerprints Properties for Web Authentication,'' \emph{ACM Trans. Web}, vol. 16, no. 1, pp. 1--62, 2021.
 \bibitem{abuhamad2021} M. Abuhamad, A. Abusnaina, D. Nyang, and D. Mohaisen, ``Sensor-Based Continuous Authentication of Smartphones' Users Using Behavioral Biometrics: A Contemporary Survey,'' \emph{IEEE Internet Things J.}, vol. 8, no. 1, pp. 65--84, 2021.
 \bibitem{blockaudit} A. Ahmad, M. Saad, and A. Mohaisen, ``Secure and Transparent Audit Logs with BlockAudit,'' \emph{J. Netw. Comput. Appl.}, vol. 145, art.\ 102406, 2019.
+\bibitem{picard2023} C. Picard and S. Pierre, ``RLAuth: A Risk-Based Authentication System Using Reinforcement Learning,'' \emph{IEEE Access}, vol. 11, pp. 61129--61143, 2023, doi: 10.1109/ACCESS.2023.3286376.
+\bibitem{papaioannou2023} M. Papaioannou, F. Pelekoudas-Oikonomou, G. Mantas, E. Serrelis, J. Rodriguez, and M.-A. Fengou, ``A Survey on Quantitative Risk Estimation Approaches for Secure and Usable User Authentication on Smartphones,'' \emph{Sensors}, vol. 23, no. 6, art.\ 2979, 2023, doi: 10.3390/s23062979.
+\bibitem{shekhtman2021} L. Shekhtman and E. Waisbard, ``EngraveChain: A Blockchain-Based Tamper-Proof Distributed Log System,'' \emph{Future Internet}, vol. 13, no. 6, art.\ 143, 2021, doi: 10.3390/fi13060143.
+\bibitem{awusondavid2021} K. Awuson-David, T. Al-Hadhrami, M. Alazab, N. Shah, and A. Shalaginov, ``BCFL Logging: An Approach to Acquire and Preserve Admissible Digital Forensics Evidence in Cloud Ecosystem,'' \emph{Future Gener. Comput. Syst.}, vol. 122, pp. 1--13, 2021, doi: 10.1016/j.future.2021.03.001.
 \bibitem{acien2022} A. Acien, A. Morales, R. Vera-Rodriguez, J. Fierrez, and J. V. Monaco, ``TypeNet: Deep Learning Keystroke Biometrics,'' \emph{IEEE Trans. Biom. Behav. Identity Sci.}, vol. 4, no. 1, pp. 57--70, 2022.
 \bibitem{stragapede2024} G. Stragapede, P. Delgado-Santos, R. Tolosana, R. Vera-Rodriguez, R. Guest, and A. Morales, ``TypeFormer: Transformers for Mobile Keystroke Biometrics,'' \emph{Neural Comput. Appl.}, vol. 36, pp. 18531--18545, 2024.
 \bibitem{frank2013} M. Frank, R. Biedert, E. Ma, I. Martinovic, and D. Song, ``Touchalytics: On the Applicability of Touchscreen Input as a Behavioral Biometric for Continuous Authentication,'' \emph{IEEE Trans. Inf. Forensics Security}, vol. 8, no. 1, pp. 136--148, 2013.

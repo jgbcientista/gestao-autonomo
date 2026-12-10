@@ -435,7 +435,7 @@ add(("p", "A seleção ocorre em três etapas. Na primeira, são removidas as du
     "são lidos na íntegra e os critérios são reaplicados. Na terceira, aplica-se o *snowballing* para trás e para "
     "frente sobre os estudos incluídos, até que nenhum estudo novo seja encontrado. A quantidade de estudos "
     "retornados, excluídos e incluídos em cada etapa é registrada, de modo que a revisão possa ser reproduzida."))
-add(("p", "Nesta qualificação, a revisão encontra-se em execução. Foram incluídos até o momento os onze estudos "
+add(("p", "Nesta qualificação, a revisão encontra-se em execução. Foram incluídos até o momento os quinze estudos "
     "sintetizados na Seção 3.5, obtidos a partir das sementes e do *snowballing*; a execução completa da busca "
     "nas quatro bases, com o registro quantitativo de cada etapa, será concluída até a defesa, conforme o "
     "cronograma (Seção 6.3)."))
@@ -457,28 +457,35 @@ add(("sec", "Síntese dos resultados"))
 add(("p", "A Tabela 3 sintetiza os estudos incluídos até o momento, organizados em quatro eixos: autenticação "
     "baseada em risco, sinais de dispositivo, biometria comportamental e auditoria."))
 add(("tab", "Síntese dos trabalhos relacionados",
-     ["Estudo", "Sinais", "Decisão", "Auditoria", "Avaliação", "Limitação principal"],
-     [["Freeman et al. (2016)", "IP, *user agent*, histórico", "Estatística (verossimilhança)", "Não", "Dados reais (LinkedIn)", "Poucos sinais; sem registro verificável"],
-      ["Wiefling, Lo Iacono e Dürmuth (2019)", "Predominantemente IP", "Heurística (*step-up*)", "Não", "Testes em serviços reais", "Sinal único; pouca transparência"],
-      ["Wiefling et al. (2023)", "IP, *user agent*, histórico", "Estatística ajustada", "Não", "Dados reais de grande escala", "Ajuste manual por serviço"],
-      ["Alaca e van Oorschot (2016)", "*Fingerprint* do dispositivo", "Não decide", "Não", "Análise de métodos", "Sinal isolado; falsificável"],
-      ["Andriamilanto et al. (2021)", "*Fingerprint* do navegador", "Não decide", "Não", "Base real de *fingerprints*", "Sinal isolado"],
-      ["Killourhy e Maxion (2009)", "Digitação", "Detector de anomalias", "Não", "Base pública", "Fator único; avaliação *offline*"],
-      ["Acien et al. (2022)", "Digitação", "Rede neural recorrente", "Não", "Base pública de grande escala", "Modalidade única"],
-      ["Stragapede et al. (2024)", "Digitação (móvel)", "*Transformer*", "Não", "Base pública", "Modalidade única"],
-      ["Frank et al. (2013)", "Toque em tela", "SVM / *k*-NN", "Não", "Coleta própria", "Restrito a dispositivos móveis"],
-      ["Abuhamad et al. (2021)", "Sensores de *smartphone*", "Revisão", "Não", "*Survey*", "Não propõe mecanismo"],
-      ["Ahmad, Saad e Mohaisen (2019)", "—", "—", "*Blockchain*", "Protótipo", "Registro desacoplado da decisão"],
-      ["**Proposta**", "**14 critérios contextuais e comportamentais**", "***Ensemble* + três faixas**", "***Blockchain* (em projeto)**", "**Dados sintéticos (até o momento)**", "**Dados sintéticos; evasão**"]],
-     [3.0, 2.7, 2.5, 1.9, 2.5, 2.9], "Elaborado pelo autor (2026)."))
+     ["Estudo", "Objetivo", "Técnicas", "Dados", "IA", "*Blockchain*", "Limitação principal", "Diferença da proposta"],
+     [["Freeman et al. (2016)", "Pontuar a autenticidade do *login*", "Modelo estatístico (verossimilhança) de IP, *user agent* e histórico", "Reais (LinkedIn)", "Estat.", "Não", "Poucos sinais; sem registro verificável", "14 critérios; registro da decisão (em projeto)"],
+      ["Wiefling, Lo Iacono e Dürmuth (2019)", "Caracterizar o RBA em serviços reais", "Testes em serviços reais", "Reais", "Não", "Não", "Sinal único (IP); estudo descritivo", "Propõe e avalia um modelo"],
+      ["Wiefling et al. (2023)", "Avaliar e aprimorar o RBA em grande escala", "Escore estatístico com parâmetros ajustados", "Reais, de grande escala", "Parc.", "Não", "Ajuste manual por serviço", "*Ensemble* multissinal; auditoria (em projeto)"],
+      ["Picard e Pierre (2023)", "Escolher o método de autenticação pelo risco", "Aprendizado por reforço profundo", "Base pública", "Sim", "Não", "Decisão não auditável por terceiros", "Decisão registrada com critérios e escore (em projeto)"],
+      ["Papaioannou et al. (2023)", "Revisar a estimativa de risco na autenticação em *smartphones*", "Revisão de ML, lógica *fuzzy* e Monte Carlo", "*Survey*", "Rev.", "Não", "Escopo móvel; não propõe mecanismo", "Escopo *web*; *ensemble* avaliado em dados sintéticos"],
+      ["Alaca e van Oorschot (2016)", "Classificar métodos de *fingerprint* de dispositivo", "Análise de métodos", "—", "Não", "Não", "Sinal isolado; falsificável", "*Fingerprint* como um dos critérios"],
+      ["Andriamilanto et al. (2021)", "Avaliar *fingerprints* de navegador para autenticação", "Análise empírica em larga escala", "Base real", "Não", "Não", "Sinal isolado", "Combinado a outros sinais"],
+      ["Killourhy e Maxion (2009)", "Comparar detectores de anomalias em digitação", "Detectores de anomalias", "Base pública", "Sim", "Não", "Fator único; avaliação *offline*", "Digitação como um dos critérios"],
+      ["Acien et al. (2022)", "Biometria de digitação em larga escala", "Rede neural recorrente", "Base pública de grande escala", "Sim", "Não", "Modalidade única", "Digitação como um dos critérios"],
+      ["Stragapede et al. (2024)", "Biometria de digitação em dispositivos móveis", "*Transformer*", "Base pública", "Sim", "Não", "Modalidade única", "Digitação como um dos critérios"],
+      ["Frank et al. (2013)", "Autenticação contínua por toque em tela", "SVM / *k*-NN", "Coleta própria", "Sim", "Não", "Restrito a dispositivos móveis", "Funde contexto e comportamento"],
+      ["Abuhamad et al. (2021)", "Revisar autenticação contínua por sensores", "Revisão", "*Survey*", "Rev.", "Não", "Não propõe mecanismo", "Mecanismo proposto e avaliado em dados sintéticos"],
+      ["Ahmad, Saad e Mohaisen (2019)", "*Logs* de auditoria à prova de adulteração", "*Blockchain* permissionada", "Não se aplica", "Não", "Sim", "Registro desacoplado da decisão", "Registro acoplado à decisão (em projeto)"],
+      ["Shekhtman e Waisbard (2021)", "Sistema de *logs* distribuído à prova de adulteração", "*Logs* em *blockchain*", "Não se aplica", "Não", "Sim", "Registro genérico; sem decisão de risco", "Registro acoplado à decisão (em projeto)"],
+      ["Awuson-David et al. (2021)", "Evidência forense admissível na nuvem", "*Logs* em *blockchain* permissionada", "Não se aplica", "Não", "Sim", "Perícia posterior; sem decisão de acesso", "Registro acoplado à decisão (em projeto)"],
+      ["**Proposta**", "**Autenticação contextual com decisões auditáveis**", "***Ensemble* IF + RF + MLP e três faixas**", "**Sintéticos (até o momento)**", "**Sim**", "**Em projeto**", "**Dados sintéticos; evasão**", "**—**"]],
+     [2.3, 2.1, 2.0, 1.5, 1.3, 2.0, 2.2, 2.1], "Elaborado pelo autor (2026). Coluna IA: Estat. = modelo estatístico; Parc. = parcial; Rev. = revisão da literatura."))
 add(("p", "Em relação à QP1, os estudos de RBA aplicados a serviços reais utilizam poucos sinais, com predomínio "
     "do endereço IP e do *user agent*, enquanto os estudos de *fingerprint* e de biometria comportamental "
     "demonstram o poder discriminativo de sinais mais ricos, mas os tratam de forma isolada. Em relação à QP2, a "
-    "decisão é tomada por regras heurísticas ou modelos estatísticos ajustados a cada serviço; nenhum dos estudos "
+    "decisão é tomada, em geral, por regras heurísticas ou modelos estatísticos ajustados a cada serviço; a "
+    "exceção é o RLAuth (PICARD; PIERRE, 2023), que aprende a decisão por reforço, mas sem registro verificável. "
+    "Nenhum dos estudos "
     "de RBA avaliados combina modelos supervisionados e não supervisionados, e as métricas reportadas raramente "
     "separam o custo para o usuário legítimo (atrito) do risco residual (passagem silenciosa), nem consideram um "
-    "atacante que conhece os sinais. Em relação à QP3, apenas o BlockAudit trata do registro verificável, e de "
-    "forma desacoplada do mecanismo que decide."))
+    "atacante que conhece os sinais. Em relação à QP3, o registro verificável aparece apenas nos trabalhos de "
+    "*blockchain* para *logs* (AHMAD; SAAD; MOHAISEN, 2019; SHEKHTMAN; WAISBARD, 2021; AWUSON-DAVID et al., "
+    "2021), sempre desacoplado do mecanismo que decide."))
 add(("p", "A síntese evidencia, portanto, a lacuna que motiva este trabalho: nenhum dos estudos reúne "
     "simultaneamente (i) a fusão de múltiplos sinais contextuais e comportamentais, (ii) a decisão proporcional "
     "ao risco por um *ensemble* de aprendizado de máquina e (iii) o registro verificável da decisão, acoplado ao "
@@ -851,6 +858,7 @@ REFERENCIAS = [
     "ANDRIAMILANTO, N.; ALLARD, T.; LE GUELVOUIT, G.; GAREL, A. A large-scale empirical analysis of browser fingerprints properties for web authentication. **ACM Transactions on the Web**, v. 16, n. 1, p. 1-62, 2021.",
     "ANDROULAKI, E. et al. Hyperledger Fabric: a distributed operating system for permissioned blockchains. In: EUROSYS CONFERENCE, 13., 2018, Porto. **Proceedings** [...]. New York: ACM, 2018. p. 1-15.",
     "ARP, D. et al. Dos and don'ts of machine learning in computer security. In: USENIX SECURITY SYMPOSIUM, 31., 2022, Boston. **Proceedings** [...]. Berkeley: USENIX Association, 2022.",
+    "AWUSON-DAVID, K.; AL-HADHRAMI, T.; ALAZAB, M.; SHAH, N.; SHALAGINOV, A. BCFL logging: an approach to acquire and preserve admissible digital forensics evidence in cloud ecosystem. **Future Generation Computer Systems**, v. 122, p. 1-13, 2021. DOI: https://doi.org/10.1016/j.future.2021.03.001.",
     "BIGGIO, B.; ROLI, F. Wild patterns: ten years after the rise of adversarial machine learning. **Pattern Recognition**, v. 84, p. 317-331, 2018.",
     "BONNEAU, J.; HERLEY, C.; VAN OORSCHOT, P. C.; STAJANO, F. The quest to replace passwords: a framework for comparative evaluation of web authentication schemes. In: IEEE SYMPOSIUM ON SECURITY AND PRIVACY, 2012, San Francisco. **Proceedings** [...]. Los Alamitos: IEEE, 2012. p. 553-567.",
     "BRASIL. Lei nº 13.709, de 14 de agosto de 2018. Lei Geral de Proteção de Dados Pessoais (LGPD). **Diário Oficial da União**, Brasília, DF, 15 ago. 2018. Disponível em: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm. Acesso em: 11 nov. 2026.",
@@ -884,13 +892,16 @@ REFERENCIAS = [
     "NAKAMOTO, S. **Bitcoin**: a peer-to-peer electronic cash system. 2008. Disponível em: https://bitcoin.org/bitcoin.pdf. Acesso em: 11 nov. 2026.",
     "NATIONAL INSTITUTE OF STANDARDS AND TECHNOLOGY (NIST). **Digital identity guidelines**: authentication and lifecycle management. Gaithersburg: NIST, 2017. (NIST Special Publication 800-63B). DOI: https://doi.org/10.6028/NIST.SP.800-63b.",
     "NEWMAN, S. **Building microservices**: designing fine-grained systems. 2. ed. Sebastopol: O'Reilly Media, 2021.",
+    "PAPAIOANNOU, M.; PELEKOUDAS-OIKONOMOU, F.; MANTAS, G.; SERRELIS, E.; RODRIGUEZ, J.; FENGOU, M.-A. A survey on quantitative risk estimation approaches for secure and usable user authentication on smartphones. **Sensors**, v. 23, n. 6, art. 2979, 2023. DOI: https://doi.org/10.3390/s23062979.",
     "PEDREGOSA, F. et al. Scikit-learn: machine learning in Python. **Journal of Machine Learning Research**, v. 12, p. 2825-2830, 2011.",
     "PEFFERS, K.; TUUNANEN, T.; ROTHENBERGER, M. A.; CHATTERJEE, S. A design science research methodology for information systems research. **Journal of Management Information Systems**, v. 24, n. 3, p. 45-77, 2007.",
+    "PICARD, C.; PIERRE, S. RLAuth: a risk-based authentication system using reinforcement learning. **IEEE Access**, v. 11, p. 61129-61143, 2023. DOI: https://doi.org/10.1109/ACCESS.2023.3286376.",
     "ROSE, S.; BORCHERT, O.; MITCHELL, S.; CONNELLY, S. **Zero trust architecture**. Gaithersburg: NIST, 2020. (NIST Special Publication 800-207). DOI: https://doi.org/10.6028/NIST.SP.800-207.",
     "RUMELHART, D. E.; HINTON, G. E.; WILLIAMS, R. J. Learning representations by back-propagating errors. **Nature**, v. 323, p. 533-536, 1986.",
     "SAITO, T.; REHMSMEIER, M. The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets. **PLoS ONE**, v. 10, n. 3, e0118432, 2015.",
     "SAKIMURA, N.; BRADLEY, J.; JONES, M.; DE MEDEIROS, B.; MORTIMORE, C. **OpenID Connect Core 1.0**. [S. l.]: OpenID Foundation, 2014. Disponível em: https://openid.net/specs/openid-connect-core-1_0.html. Acesso em: 11 nov. 2026.",
     "SCHNEIER, B.; KELSEY, J. Secure audit logs to support computer forensics. **ACM Transactions on Information and System Security**, v. 2, n. 2, p. 159-176, 1999.",
+    "SHEKHTMAN, L.; WAISBARD, E. EngraveChain: a blockchain-based tamper-proof distributed log system. **Future Internet**, v. 13, n. 6, art. 143, 2021. DOI: https://doi.org/10.3390/fi13060143.",
     "SOMMER, R.; PAXSON, V. Outside the closed world: on using machine learning for network intrusion detection. In: IEEE SYMPOSIUM ON SECURITY AND PRIVACY, 2010, Oakland. **Proceedings** [...]. Los Alamitos: IEEE, 2010. p. 305-316.",
     "STRAGAPEDE, G.; DELGADO-SANTOS, P.; TOLOSANA, R.; VERA-RODRIGUEZ, R.; GUEST, R.; MORALES, A. TypeFormer: transformers for mobile keystroke biometrics. **Neural Computing and Applications**, v. 36, p. 18531-18545, 2024.",
     "STYLIOS, I.; KOKOLAKIS, S.; THANOU, O.; CHATZIS, S. Behavioral biometrics & continuous user authentication on mobile devices: a survey. **Information Fusion**, v. 66, p. 76-99, 2021.",

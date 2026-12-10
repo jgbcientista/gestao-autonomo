@@ -27,4 +27,6 @@ COPY --from=build /app/target/*.jar app.jar
 
 EXPOSE 8080
 
-ENTRYPOINT ["java", "-jar", "app.jar"]
+# O netty-tcnative embutido no grpc-netty-shaded é glibc e dá SIGSEGV no Alpine (musl):
+# força o TLS do próprio JDK no canal gRPC com o peer do Fabric.
+ENTRYPOINT ["java", "-Dio.grpc.netty.shaded.io.netty.handler.ssl.noOpenSsl=true", "-jar", "app.jar"]

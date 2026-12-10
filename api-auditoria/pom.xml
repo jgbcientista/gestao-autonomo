@@ -293,6 +293,13 @@
             <version>1.69.0</version>
             <scope>runtime</scope>
         </dependency>
+        <!-- fabric-protos é gerado com protobuf 4.x (RuntimeVersion); sem fixar, o grpc-protobuf traz a 3.25.x
+             e o gateway falha com NoClassDefFoundError. Versão do protobuf-bom do fabric-gateway 1.7.1. -->
+        <dependency>
+            <groupId>com.google.protobuf</groupId>
+            <artifactId>protobuf-java</artifactId>
+            <version>4.29.2</version>
+        </dependency>
     </dependencies>
 
     <build>

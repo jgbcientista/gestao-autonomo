@@ -5,6 +5,7 @@ import br.com.auth.dominio.entidades.ScoreConfianca;
 import br.com.auth.dominio.entidades.Usuario;
 import br.com.auth.dominio.entidades.LogAuditoria;
 import br.com.auth.dominio.interfaces.IServicoAnaliseComportamentalIA;
+import br.com.auth.service.risco.EnsembleRisco;
 import br.com.auth.infraestrutura.repositorios.RepositorioPerfilComportamentalIA;
 import br.com.auth.infraestrutura.repositorios.RepositorioDadosTreinamentoIA;
 import br.com.auth.infraestrutura.repositorios.RepositorioLogAuditoria;
@@ -147,8 +148,7 @@ public class ServicoAnaliseComportamentalIA implements IServicoAnaliseComportame
         Double scoreRF = calcularScoreRandomForest(features);
         Double scoreDL = calcularScoreDeepLearning(features);
 
-        // Ensemble com pesos diferentes para cada algoritmo
-        return (scoreIF * 0.4) + (scoreRF * 0.3) + (scoreDL * 0.3);
+        return EnsembleRisco.combinar(scoreIF, scoreRF, scoreDL);
     }
 
     @Override

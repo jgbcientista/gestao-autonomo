@@ -33,6 +33,8 @@ import br.com.auth.dto.PythonPredictionResponse;
 import br.com.auth.dominio.entidades.PerfilComportamentalIA;
 import br.com.auth.dominio.entidades.ScoreConfianca;
 import br.com.auth.dominio.interfaces.IServicoAnaliseComportamentalIA.DadosContextoAcesso;
+import br.com.auth.service.risco.EnsembleRisco;
+import br.com.auth.service.risco.PoliticaDecisaoRisco;
 
 import java.time.LocalDateTime;
 import java.util.HashSet;
@@ -63,6 +65,10 @@ public class AuthenticationService implements IServicoAutenticacao {
     private final GerenciadorSessaoService gerenciadorSessaoService;
     private final ServicoMFA servicoMFA;
     private final DesafioMfaService desafioMfaService;
+    private final PoliticaDecisaoRisco politicaDecisaoRisco;
+
+    /** Prefixo da mensagem de exceção quando a análise de risco nega o login (tratado no controlador). */
+    public static final String MARCADOR_BLOQUEIO_RISCO = "RISCO_BLOQUEADO:";
 
     @Value("${blockchain.native.enabled:false}")
     private boolean useNativeBlockchain;
@@ -506,18 +512,40 @@ public class AuthenticationService implements IServicoAutenticacao {
                 log.warn("Erro ao calcular trust score: {}", e.getMessage());
             }
 
-            // Verificar se MFA é necessário (baseado no trust score e configuração)
+            // Decisão em três faixas sobre o risco do ensemble (Eq. 1): PERMITIR, EXIGIR_MFA ou BLOQUEAR
+            Double riscoEnsemble = perfilIA != null
+                && perfilIA.getIsolationForestScore() != null
+                && perfilIA.getRandomForestScore() != null
+                && perfilIA.getDeepLearningScore() != null
+                    ? EnsembleRisco.combinar(perfilIA.getIsolationForestScore(),
+                        perfilIA.getRandomForestScore(), perfilIA.getDeepLearningScore())
+                    : null;
+            if (riscoEnsemble != null) {
+                aiRiskScore = riscoEnsemble;
+            }
+            PoliticaDecisaoRisco.Decisao decisao = politicaDecisaoRisco.decidir(riscoEnsemble);
+
+            String ipRequisicao = requisicao.getIpAddress() != null ? requisicao.getIpAddress() : "127.0.0.1";
+            String agenteRequisicao = requisicao.getUserAgent() != null ? requisicao.getUserAgent() : "Web";
+            String localRequisicao = requisicao.getLocation() != null ? requisicao.getLocation() : "Unknown";
+
             boolean mfaHabilitado = Boolean.TRUE.equals(usuario.getAutenticacaoDoisFatoresHabilitada());
             boolean mfaConfigurado = usuario.getSegredoDoisFatores() != null && !usuario.getSegredoDoisFatores().isEmpty();
-            boolean scoreRequerMfa = trustScore < 0.5 && mfaConfigurado;
+            log.info("Decisão de risco para {}: {} (risco={}, mfaHabilitado={}, mfaConfigurado={})",
+                usuario.getEmail(), decisao, riscoEnsemble, mfaHabilitado, mfaConfigurado);
 
-            if (mfaHabilitado || scoreRequerMfa) {
-                log.info("MFA necessário para usuário: {} (habilitado={}, trustScore={}, requerMfa={})",
-                    requisicao.getEmail(), mfaHabilitado, trustScore, scoreRequerMfa);
+            // Risco moderado sem segundo fator configurado não pode virar acesso livre: bloqueia
+            if (decisao == PoliticaDecisaoRisco.Decisao.BLOQUEAR
+                    || (decisao == PoliticaDecisaoRisco.Decisao.EXIGIR_MFA && !mfaConfigurado)) {
+                registrarBloqueioPorRisco(usuario, perfilIA, aiRiskScore, ipRequisicao, localRequisicao, agenteRequisicao);
+                throw new BadCredentialsException(MARCADOR_BLOQUEIO_RISCO
+                    + "Acesso negado pela análise de risco. A tentativa foi registrada para auditoria.");
+            }
 
-                String mfaMessage = mfaHabilitado
-                    ? "Autenticação de dois fatores necessária. Insira o código do seu aplicativo autenticador."
-                    : String.format("Verificação adicional necessária (trust score: %.2f). Insira o código do seu autenticador.", trustScore);
+            if (decisao == PoliticaDecisaoRisco.Decisao.EXIGIR_MFA || mfaHabilitado) {
+                String mfaMessage = decisao == PoliticaDecisaoRisco.Decisao.EXIGIR_MFA
+                    ? "Verificação adicional necessária: o acesso foge do seu padrão habitual. Insira o código do seu autenticador."
+                    : "Autenticação de dois fatores necessária. Insira o código do seu aplicativo autenticador.";
 
                 return AuthenticationResponse.builder()
                     .email(usuario.getEmail())
@@ -613,6 +641,42 @@ public class AuthenticationService implements IServicoAutenticacao {
         gerenciadorSessaoService.criarSessao(usuario, novoToken, null);
 
         return novoToken;
+    }
+
+    /**
+     * Registra a negação do login por risco: log de auditoria (sem sucesso), evento na trilha
+     * de auditoria e atualização do score de confiança (usuário em observação).
+     * Falhas no registro não liberam o acesso: o login continua negado.
+     */
+    private void registrarBloqueioPorRisco(Usuario usuario, PerfilComportamentalIA perfilIA, double risco,
+                                           String ip, String localizacao, String agenteUsuario) {
+        log.warn("Login negado por risco para {} (risco={}, ip={})", usuario.getEmail(), risco, ip);
+        try {
+            LocalDateTime agora = LocalDateTime.now();
+            repositorioLogAuditoria.save(LogAuditoria.builder()
+                .usuario(usuario)
+                .tipoEvento("LOGIN_BLOCKED_RISK")
+                .enderecoIp(ip)
+                .agenteUsuario(agenteUsuario)
+                .localizacao(localizacao)
+                .infoDispositivo(agenteUsuario)
+                .dataHora(agora)
+                .criadoEm(agora)
+                .sucesso(false)
+                .build());
+        } catch (Exception e) {
+            log.error("Erro ao registrar log de auditoria do bloqueio por risco: {}", e.getMessage(), e);
+        }
+        try {
+            recordBlockchainEvent(usuario, "LOGIN_BLOCKED_RISK", "BLOCKED", risco, ip, localizacao, agenteUsuario);
+        } catch (Exception e) {
+            log.error("Erro ao registrar bloqueio por risco na trilha de auditoria: {}", e.getMessage(), e);
+        }
+        try {
+            servicoScoreConfianca.atualizarAposLogin(usuario, ServicoScoreConfianca.TipoEventoLogin.BLOQUEADO, perfilIA);
+        } catch (Exception e) {
+            log.error("Erro ao atualizar score após bloqueio por risco: {}", e.getMessage(), e);
+        }
     }
 
     /**

@@ -118,6 +118,7 @@ public class SecurityConfig {
             "http://209.50.240.20",      // VPS sem porta
             "https://mestrado.vps7950.panel.icontainer.net", // VPS domínio SSL
             "https://www.jgbtecnologia.com.br",  // Domínio produção
+            "https://autonomo.jgbtecnologia.com.br", // Subdomínio do gestao-autonomo
             "https://joaoguedes.com.br",         // Domínio joaoguedes
             "https://www.joaoguedes.com.br",      // Domínio joaoguedes www
             "https://www.pmesmart.com.br"         // Domínio PME Smart
